@@ -1,0 +1,19 @@
+CampTix lookup contract present: yes; feature declared: yes
+PHP Warning:  Attempt to read property "post_title" on null in D:\Xamp\htdocs\wordpress\wp-content\plugins\camptix\camptix.php on line 8181
+
+Warning: Attempt to read property "post_title" on null in D:\Xamp\htdocs\wordpress\wp-content\plugins\camptix\camptix.php on line 8181
+PASS paid before timeout: whole order completed and kept (publish,publish)
+PASS transaction recorded (GW_CTXAAAA00000000PAID)
+PASS a second sweep changes nothing
+PASS pending: drafts kept, session expiry pushed to the future on every attendee
+PASS pending: expiry recorded on all attendees of the order
+PASS transport error: drafts get a fresh expiry so the next sweep retries
+PASS transport error: order kept, attempt not failed (sent)
+PASS transport error: the next sweep finds the payment and settles it
+PASS failed payment: the order times out and releases its seats (timeout,timeout)
+PASS amount mismatch: not completed, held in reconciliation (mismatch)
+PASS concurrent settlement in progress: the sweep keeps the order
+PASS after the lock is released the sweep settles it exactly once
+PASS one transaction id recorded
+PASS attempt reference is on every draft attendee
+ALL OK

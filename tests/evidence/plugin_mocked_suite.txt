@@ -1,0 +1,311 @@
+
+Running cancel_pending.php
+PASS cancellation refuses unresolved/collected attempt: sent
+PASS cancellation refuses unresolved/collected attempt: pending
+PASS cancellation refuses unresolved/collected attempt: lost
+PASS cancellation refuses unresolved/collected attempt: paid
+PASS cancellation refuses unresolved/collected attempt: mismatch
+PASS cancellation refuses unresolved/collected attempt: reconciliation_required
+PASS cancellation allows confirmed unsuccessful attempt: failed
+PASS cancellation allows confirmed unsuccessful attempt: rejected
+PASS cancellation allows an order without a payment prompt
+PASS a failed newest prompt must not override an older outstanding prompt
+PASS pending enquiry remains pending
+PASS cancel callback preserves reservation while the prompt is pending
+PASS no completed/cancelled CampTix result was recorded
+PASS order lock released after pending cancellation check
+
+Running compatibility.php
+PASS CampTix compatibility: legacy
+PASS CampTix compatibility: current
+PASS CampTix compatibility: missing
+
+Running endpoint.php
+PASS mock auth succeeds
+PASS saved endpoint cannot receive credentials
+PASS redirects disabled
+PASS TLS verified
+PASS invalid trusted URL fails closed: http://localhost
+PASS invalid trusted URL fails closed: http://127.0.0.1
+PASS invalid trusted URL fails closed: https://u:p@example.com
+PASS invalid trusted URL fails closed: https://example.com?x=1
+PASS invalid trusted URL fails closed: https://example.com#frag
+PASS invalid trusted URL fails closed: https://example.com:8080
+PASS invalid trusted URL fails closed: file:///etc/passwd
+PASS token cache isolated per endpoint
+
+Running late_payment.php
+PASS late paid cancel stays unfulfilled
+PASS no ticket or unpaid callback after cancel
+PASS collection evidence and durable hold retained
+PASS actionable organiser alert
+PASS late-payment replay is quiet
+PASS late-payment path releases order lock
+PASS buyer return shows reconciliation warning
+PASS late paid timeout stays unfulfilled
+PASS no ticket or unpaid callback after timeout
+PASS collection evidence and durable hold retained
+PASS actionable organiser alert
+PASS late-payment replay is quiet
+PASS late-payment path releases order lock
+PASS buyer return shows reconciliation warning
+PASS late paid failed stays unfulfilled
+PASS no ticket or unpaid callback after failed
+PASS collection evidence and durable hold retained
+PASS actionable organiser alert
+PASS late-payment replay is quiet
+PASS late-payment path releases order lock
+PASS buyer return shows reconciliation warning
+PASS expired draft cannot issue tickets before timeout sweep
+PASS unknown reservation age fails closed
+PASS timeout during gateway enquiry is re-read before settlement
+PASS active reservation still completes
+PASS already published order remains idempotent
+PASS concurrent settlement cannot bypass order lock
+PASS CampTix session release time takes precedence over checkout age
+PASS one released attendee prevents reissuing the whole multi-ticket order
+
+Running lookup.php
+PASS a payment found before the timeout settles the order
+PASS the legacy timeout hook does not process the order again
+PASS lookup then legacy hook: one enquiry, no duplicate processing
+PASS the legacy hook still works on its own for CampTix without payment lookup
+PASS a pending prompt keeps the seats until its session ends
+PASS enquiry error 0 reports unreachable, attempt not failed
+PASS enquiry error 500 reports unreachable, attempt not failed
+PASS enquiry error 503 reports unreachable, attempt not failed
+PASS enquiry error 429 reports unreachable, attempt not failed
+PASS an authentication error is unknown, not a failure
+PASS a reference Shashura does not know yet is unknown
+PASS a long-unknown reference is kept (lost), never expired
+PASS a definitively failed payment lets the sweep release the order
+PASS one failed attempt does not release an order with another prompt pending
+PASS an amount mismatch is held for reconciliation with one alert
+PASS the alert is not repeated by the next sweep
+PASS paid after the seat was lost: no tickets, reconciliation alert
+PASS the sweep settles a paid draft that is past its release time
+PASS the webhook path stays strict about a draft past its release time
+PASS a two-ticket order settles once
+PASS lookup racing a settlement waits for the next sweep
+PASS no lock leaks
+PASS an order with no payment started can be released
+PASS payment-lookup feature is declared
+
+Running mismatch.php
+PASS under/overpayment has distinct reconciliation state: 90
+PASS mismatch never completes or cancels as unpaid
+PASS actionable mismatch alert
+PASS collected amount persisted
+PASS replay remains in reconciliation
+PASS replay does not re-alert or requery final attempt
+PASS mismatch is not all-failed
+PASS guard_draft blocks new charge with reconciliation screen
+PASS step_confirm blocks new charge with reconciliation screen
+PASS under/overpayment has distinct reconciliation state: 110
+PASS mismatch never completes or cancels as unpaid
+PASS actionable mismatch alert
+PASS collected amount persisted
+PASS replay remains in reconciliation
+PASS replay does not re-alert or requery final attempt
+PASS mismatch is not all-failed
+PASS guard_draft blocks new charge with reconciliation screen
+PASS step_confirm blocks new charge with reconciliation screen
+PASS exact amount still completes
+PASS ordinary settlement remains compatible with CampTix result
+
+Running package.php
+PASS production archive builds: assets/css/checkout.css
+assets/images/airtel-money.png
+assets/images/mtn-momo.png
+assets/js/checkout.js
+includes/class-shashura-api.php
+includes/class-shashura-payment-method.php
+includes/class-shashura-phone.php
+readme.txt
+shashura-mobile-money-for-camptix.php
+templates/confirm.php
+templates/layout.php
+templates/message.php
+templates/phone.php
+templates/wait.php
+uninstall.php
+
+Built build/shashura-mobile-money-for-camptix.zip with 15 files.
+PASS unmodified production archive passes inspection
+PASS inspector rejects missing-template
+PASS inspector rejects missing-asset
+PASS inspector rejects dev-file
+PASS inspector rejects policy-file
+PASS inspector rejects outside-root
+PASS inspector rejects traversal
+
+Running refund.php
+PASS unconfirmed payout never reports success: FAILED
+PASS reversal reference retained for recovery
+PASS full and partial retries do not repeat reversal
+PASS one actionable administrator alert
+PASS refund lock released
+PASS unconfirmed payout never reports success: PENDING
+PASS reversal reference retained for recovery
+PASS full and partial retries do not repeat reversal
+PASS one actionable administrator alert
+PASS refund lock released
+PASS unconfirmed payout never reports success: UNKNOWN
+PASS reversal reference retained for recovery
+PASS full and partial retries do not repeat reversal
+PASS one actionable administrator alert
+PASS refund lock released
+PASS unconfirmed payout never reports success: missing
+PASS reversal reference retained for recovery
+PASS full and partial retries do not repeat reversal
+PASS one actionable administrator alert
+PASS refund lock released
+PASS confirmed payout reports refund success
+PASS confirmed payout releases reconciliation hold
+PASS refund lock released
+PASS transport uncertainty reports failure
+PASS unknown outcome is repeated once, with the SAME idempotency key
+PASS ambiguous transport result blocks a further request
+PASS crash marker blocks reversal
+PASS concurrent refund lock blocks reversal
+
+Running refund_confirmation.php
+PASS confirmed full-refund payout reports refunded
+PASS hold cleared after confirmed full refund
+PASS CampTix replayed as refunded, non-interactively
+PASS unconfirmed payout keeps the order held
+PASS hold phase unchanged while unconfirmed
+PASS no CampTix replay while payout remains unconfirmed
+PASS confirmed partial-refund payout clears without auto-mutating CampTix
+PASS hold cleared after confirmed partial refund
+PASS partial refund confirmation never calls payment_result (per-ticket split is not reconstructable from the hold)
+PASS admin alerted to confirm the per-ticket status manually
+PASS no hold present is a quiet no-op, not an error
+PASS no side effects when there is nothing to confirm
+PASS a webhook body with no tid is ignored, not fatal
+PASS an event older than the held refund request is ignored and the hold stays
+PASS numeric timestamps are compared the same way
+PASS an event for a different refund reference is ignored
+PASS an event for a different refunded amount is ignored
+PASS an event from the other environment is ignored
+PASS a matching event still clears the hold and records the refund
+PASS a minute of clock difference is tolerated
+PASS order lock released after a confirmation
+PASS a confirmation arriving while the order is locked is retried later, not applied
+
+Running refund_retry.php
+PASS INVALID_AMOUNT reports failure as a proven rejection
+PASS INVALID_AMOUNT releases the hold
+PASS INVALID_AMOUNT keeps the reason for the site admin
+PASS INVALID_AMOUNT: a corrected retry reaches the gateway and succeeds once
+PASS a successful refund clears the old rejection note
+PASS INVALID_INPUT reports failure as a proven rejection
+PASS INVALID_INPUT releases the hold
+PASS INVALID_INPUT keeps the reason for the site admin
+PASS INVALID_INPUT: a corrected retry reaches the gateway and succeeds once
+PASS a successful refund clears the old rejection note
+PASS NOT_FOUND reports failure as a proven rejection
+PASS NOT_FOUND releases the hold
+PASS NOT_FOUND keeps the reason for the site admin
+PASS NOT_FOUND: a corrected retry reaches the gateway and succeeds once
+PASS a successful refund clears the old rejection note
+PASS ALREADY_REFUNDED reports failure as a proven rejection
+PASS ALREADY_REFUNDED releases the hold
+PASS ALREADY_REFUNDED keeps the reason for the site admin
+PASS ALREADY_REFUNDED: a corrected retry reaches the gateway and succeeds once
+PASS a successful refund clears the old rejection note
+PASS REFUND_CONFLICT reports failure as a proven rejection
+PASS REFUND_CONFLICT releases the hold
+PASS REFUND_CONFLICT keeps the reason for the site admin
+PASS REFUND_CONFLICT: a corrected retry reaches the gateway and succeeds once
+PASS a successful refund clears the old rejection note
+PASS INSUFFICIENT_FUNDS reports failure as a proven rejection
+PASS INSUFFICIENT_FUNDS releases the hold
+PASS INSUFFICIENT_FUNDS keeps the reason for the site admin
+PASS INSUFFICIENT_FUNDS: a corrected retry reaches the gateway and succeeds once
+PASS a successful refund clears the old rejection note
+PASS WALLET_FROZEN reports failure as a proven rejection
+PASS WALLET_FROZEN releases the hold
+PASS WALLET_FROZEN keeps the reason for the site admin
+PASS WALLET_FROZEN: a corrected retry reaches the gateway and succeeds once
+PASS a successful refund clears the old rejection note
+PASS INVALID_TRANSACTION reports failure as a proven rejection
+PASS INVALID_TRANSACTION releases the hold
+PASS INVALID_TRANSACTION keeps the reason for the site admin
+PASS INVALID_TRANSACTION: a corrected retry reaches the gateway and succeeds once
+PASS a successful refund clears the old rejection note
+PASS MISSING_IDENTIFIER reports failure as a proven rejection
+PASS MISSING_IDENTIFIER releases the hold
+PASS MISSING_IDENTIFIER keeps the reason for the site admin
+PASS MISSING_IDENTIFIER: a corrected retry reaches the gateway and succeeds once
+PASS a successful refund clears the old rejection note
+PASS 500 INVALID_AMOUNT is ambiguous, hold kept
+PASS 500 INVALID_AMOUNT: one same-key repeat, then blocked while unverified
+PASS 200 INVALID_AMOUNT is ambiguous, hold kept
+PASS 200 INVALID_AMOUNT: one same-key repeat, then blocked while unverified
+PASS 401 UNAUTHORIZED is ambiguous, hold kept
+PASS 401 UNAUTHORIZED: one same-key repeat, then blocked while unverified
+PASS 403 FORBIDDEN is ambiguous, hold kept
+PASS 403 FORBIDDEN: one same-key repeat, then blocked while unverified
+PASS 429 RATE_LIMITED is ambiguous, hold kept
+PASS 429 RATE_LIMITED: one same-key repeat, then blocked while unverified
+PASS 500 SERVER_ERROR is ambiguous, hold kept
+PASS 500 SERVER_ERROR: one same-key repeat, then blocked while unverified
+PASS 400 SOMETHING_NEW is ambiguous, hold kept
+PASS 400 SOMETHING_NEW: one same-key repeat, then blocked while unverified
+PASS 400  is ambiguous, hold kept
+PASS 400 : one same-key repeat, then blocked while unverified
+PASS 0 mock is ambiguous, hold kept
+PASS 0 mock: one same-key repeat, then blocked while unverified
+PASS 0 INVALID_AMOUNT is ambiguous, hold kept
+PASS 0 INVALID_AMOUNT: one same-key repeat, then blocked while unverified
+PASS a success body without a reversal reference is unknown, not rejected
+PASS payout FAILED keeps the reversal reference
+PASS payout FAILED: second reversal blocked
+PASS payout PENDING keeps the reversal reference
+PASS payout PENDING: second reversal blocked
+PASS payout WHATEVER keeps the reversal reference
+PASS payout WHATEVER: second reversal blocked
+PASS hold records tickets, split, amount, transaction and operation id
+PASS hold records the gateway refund reference
+PASS verified TS applies the partial refund
+PASS only ticket 2 was refunded
+PASS the other ticket stays active
+PASS hold released after applying
+PASS replayed confirmation has no effect
+PASS second refund targets ticket 1
+PASS the first refund replayed (same amount) does not release or apply the second
+PASS an unrelated reference is ignored
+PASS the second refund applies to its own ticket only
+PASS failed payout: ticket stays active, nothing applied
+PASS failed payout: hold keeps tickets and reference for recovery
+PASS payout retried at the gateway later applies the refund
+PASS lost acknowledgement keeps the tickets
+PASS a verified delivery adopts the reference and applies once
+PASS the adopted reference cannot apply twice
+PASS a ticket outside the order is rejected before the gateway is contacted
+PASS remainder split is recorded per ticket
+PASS recovery needs the explicit confirmation
+PASS completion needs a valid reference
+PASS an ambiguous hold with no reversal reference can be released
+PASS a hold with a known reversal can never be released
+PASS completion must match the held reference
+PASS completion applies the whole-order refund once
+PASS nothing left to complete afterwards
+PASS manual completion applies the persisted tickets once
+PASS a request that may still be running is not released
+PASS a crashed request marker can be released after the lock window
+PASS webhook racing the order lock is retried later
+PASS no lock leaks
+PASS a lost answer is recovered by the gateway replaying the same key
+PASS a proven rejection on the repeat releases the hold
+PASS a delivered payout found at the gateway finishes the refund on its ticket
+PASS checking never sends a refund
+PASS a failed payout keeps the hold and the ticket
+PASS no reversal found and no replay requested: nothing is sent
+PASS no reversal exists: the refund is sent once with the held operation id and applied
+PASS gateway unreachable: nothing changes and nothing is replayed
+PASS a replay the gateway proves rejected releases the hold with the reason
+PASS the scheduled sweep finishes a delivered refund
+PASS running the sweep again changes nothing
+PASS the recovery check action works without a hold

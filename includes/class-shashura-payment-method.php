@@ -69,9 +69,6 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 	/** @var array Orders already looked at during the current timeout sweep. */
 	private $swept = array();
 
-	/** @var bool True while reconcile_payment() runs for the timeout sweep. */
-	private $lookup_pass = false;
-
 	/* ==================================================================
 	 * Setup
 	 * ================================================================ */
@@ -662,6 +659,14 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 			if ( 'paid' !== $a['status'] ) {
 				continue;
 			}
+			if ( $can_fulfil && ! empty( $a['fulfilment_hold'] ) ) {
+				// The seats are still held (an earlier release-time check wrongly gave them up):
+				// lift the hold so this payment is settled instead of staying stuck.
+				unset( $attempts[ $i ]['fulfilment_hold'], $attempts[ $i ]['fulfilment_alerted'] );
+				$a = $attempts[ $i ];
+				$this->save( $ctx, '_shashura_attempts', $attempts );
+				$camptix->log( 'The seats for this paid order are still held; lifting the earlier fulfilment hold.', $ctx['first'], array( 'ref' => $a['ref'] ), 'payment' );
+			}
 			if ( ! $can_fulfil && empty( $a['fulfilment_hold'] ) ) {
 				$attempts[ $i ]['fulfilment_hold'] = time();
 				$this->save( $ctx, '_shashura_attempts', $attempts );
@@ -696,28 +701,18 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 	 * with a count-then-publish check: that would race another checkout.
 	 */
 	private function reservation_retained( $ctx ) {
-		global $camptix;
 		foreach ( $ctx['ids'] as $id ) {
 			clean_post_cache( $id );
 			$status = get_post_status( $id );
 			if ( in_array( $status, array( 'publish', 'pending' ), true ) ) {
 				continue;
 			}
+			// A draft keeps its seat until the timeout sweep itself times it out, however far the
+			// release time has passed: the seat is only lost once the status changes, and that is
+			// re-read just above under the order lock. Counting a late draft as lost would put a
+			// permanent hold on a paid order (e.g. from a waiting-page poll in that gap) that the
+			// sweep could then never settle.
 			if ( 'draft' !== $status ) {
-				return false;
-			}
-			// The timeout sweep asks while the order is still a draft, which keeps its seat until
-			// the sweep itself times it out. Settling it now is what stops that timeout.
-			if ( $this->lookup_pass ) {
-				continue;
-			}
-			if ( method_exists( $camptix, 'get_draft_release_at' ) ) {
-				$release = (int) $camptix->get_draft_release_at( $id );
-			} else {
-				$created = (int) get_post_meta( $id, 'tix_timestamp', true );
-				$release = $created > 0 ? $created + DAY_IN_SECONDS : 0;
-			}
-			if ( $release <= time() ) {
 				return false;
 			}
 		}
@@ -1178,6 +1173,30 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 		return $result;
 	}
 
+	private function idempotency_proof_key() {
+		return md5( (string) ( isset( $this->options['base_url'] ) ? $this->options['base_url'] : '' ) . '|' . $this->options['environment'] );
+	}
+
+	/** True once this gateway (endpoint and environment) has shown that it honours refund idempotency keys. */
+	private function idempotency_proven() {
+		return get_option( 'shasmomo_idem_proof' ) === $this->idempotency_proof_key();
+	}
+
+	/**
+	 * After a refund the gateway accepted, look it up by the key we sent. Only a gateway that
+	 * stored the key can answer with the same refund, so that answer is the proof; an older
+	 * gateway that ignores the key never gives it, and refunds are then never resent by themselves.
+	 */
+	private function prove_idempotency( array $refund, $op_id ) {
+		if ( '' === (string) $op_id || empty( $refund['refund_ref'] ) || $this->idempotency_proven() ) {
+			return;
+		}
+		$seen = $this->api()->refund_status( $op_id );
+		if ( is_array( $seen ) && isset( $seen['refund_ref'] ) && $seen['refund_ref'] === $refund['refund_ref'] ) {
+			update_option( 'shasmomo_idem_proof', $this->idempotency_proof_key(), false );
+		}
+	}
+
 	private function execute_refund_request( $payment_token, $amount = null, $op_id = '', $reason = '' ) {
 		global $camptix;
 
@@ -1197,9 +1216,13 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 			$reason = $this->refund_reason();
 		}
 
-		// The operation id is the idempotency key: sending it again can never reverse twice.
+		// The operation id is the idempotency key. Sending it again is only safe on a gateway
+		// that honours it, so an automatic resend waits until that has been seen (see below).
 		$refund = $this->api()->refund( $transaction_id, $amount, $reason, true, $op_id );
-		if ( is_wp_error( $refund ) && '' !== $op_id && ! $this->is_definitive_refund_rejection( $refund ) ) {
+		if ( ! is_wp_error( $refund ) ) {
+			$this->prove_idempotency( $refund, $op_id );
+		}
+		if ( is_wp_error( $refund ) && '' !== $op_id && ! $this->is_definitive_refund_rejection( $refund ) && $this->idempotency_proven() ) {
 			// Unknown outcome. Repeating the SAME key is safe: the gateway returns the original
 			// refund if it was made, performs it once if it was not, or answers REFUND_BUSY.
 			$camptix->log( 'Shashura refund outcome unknown (' . $refund->get_error_message() . '); repeating once with the same operation id.', isset( $order['attendee_id'] ) ? $order['attendee_id'] : null, null, 'refund' );
@@ -1239,6 +1262,20 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 	 *                     again with the same operation id (the gateway performs it once).
 	 * @return array { ok: bool, message: string }
 	 */
+	/** True when a held refund was sent in another environment than the one the plugin is set to now. */
+	private function hold_env_mismatch( array $hold ) {
+		return ! empty( $hold['env'] ) && (string) $hold['env'] !== (string) $this->options['environment'];
+	}
+
+	private function hold_env_message( array $hold ) {
+		return sprintf(
+			/* translators: 1: environment the refund was sent in, 2: environment the plugin is set to now. */
+			__( 'This refund was sent in %1$s but the plugin is now set to %2$s, so the gateway cannot be asked about it from here and nothing was changed. Switch the environment back to check it, or check it in the Shashura dashboard (%1$s).', 'shashura-mobile-money-for-camptix' ),
+			(string) $hold['env'],
+			(string) $this->options['environment']
+		);
+	}
+
 	public function reconcile_hold( $first, $replay = false ) {
 		global $camptix;
 
@@ -1252,6 +1289,11 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 			if ( ! is_array( $hold ) || 'reconciliation_required' !== ( $hold['phase'] ?? '' ) || empty( $hold['op_id'] ) ) {
 				return array( 'ok' => false, 'message' => 'There is no reconcilable refund hold on this order.' );
 			}
+			// Another environment's gateway has no record of this refund, so its "not found" would
+			// wrongly read as "nothing moved" (and a replay would send a second refund there).
+			if ( $this->hold_env_mismatch( $hold ) ) {
+				return array( 'ok' => false, 'message' => $this->hold_env_message( $hold ) );
+			}
 			$tid    = isset( $hold['tid'] ) ? (string) $hold['tid'] : '';
 			$known  = $this->held_refund_ref( $hold );
 			$status = $this->api()->refund_status( '' !== $known ? $known : $hold['op_id'] );
@@ -1261,6 +1303,11 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 			} elseif ( 404 === Shasmomo_API::http_status( $status ) && 'NOT_FOUND' === Shasmomo_API::error_code( $status ) ) {
 				if ( ! $replay || '' !== $known ) {
 					return array( 'ok' => true, 'message' => 'The gateway has no reversal for this refund (yet). Nothing was moved.' );
+				}
+				if ( ! $this->idempotency_proven() ) {
+					// Resending is safe only on a gateway that honours the operation id, and this one
+					// has not shown that yet: leave the hold for a person to settle.
+					return array( 'ok' => true, 'message' => 'The gateway has no reversal for this refund (yet). It was not sent again, because this gateway has not yet shown that it honours repeat-safe refund keys. Check the Shashura dashboard, then release the hold or mark it completed.' );
 				}
 				$sent = $this->api()->refund( $tid, isset( $hold['amount'] ) ? $hold['amount'] : null, isset( $hold['reason'] ) ? $hold['reason'] : 'Refund requested.', true, $hold['op_id'] );
 				if ( is_wp_error( $sent ) ) {
@@ -2242,13 +2289,28 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 	 * Admin recovery after an ambiguous refund
 	 * ================================================================ */
 
+	/**
+	 * Who may reconcile refunds or mark tickets refunded. CampTix limits attendee status
+	 * changes to manage_sites on multisite, so the same applies here; a single site has no
+	 * manage_sites, so its administrators (manage_options) are the equivalent.
+	 */
+	private function recovery_capability() {
+		return (string) apply_filters( 'shasmomo_recovery_capability', is_multisite() ? 'manage_sites' : 'manage_options' );
+	}
+
 	public function register_recovery_box( $post ) {
+		if ( ! current_user_can( $this->recovery_capability() ) ) {
+			return;
+		}
 		if ( $post && ( get_post_meta( $post->ID, '_shashura_refund_hold', true ) || get_post_meta( $post->ID, self::REFUND_REJECTION_KEY, true ) ) ) {
 			add_meta_box( 'shasmomo-refund-recovery', 'Shashura refund recovery', array( $this, 'render_recovery_box' ), 'tix_attendee', 'normal', 'high' );
 		}
 	}
 
 	public function render_recovery_box( $post ) {
+		if ( ! current_user_can( $this->recovery_capability() ) ) {
+			return;
+		}
 		$hold   = get_post_meta( $post->ID, '_shashura_refund_hold', true );
 		$reject = get_post_meta( $post->ID, self::REFUND_REJECTION_KEY, true );
 
@@ -2302,7 +2364,7 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 	/** admin-post handler for the recovery box. */
 	public function handle_recovery() {
 		$id = isset( $_POST['attendee_id'] ) ? absint( $_POST['attendee_id'] ) : 0;
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( $this->recovery_capability() ) ) {
 			wp_die( 'You are not allowed to reconcile refunds.', '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'shasmomo_refund_recover_' . $id );
@@ -2367,6 +2429,9 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 			if ( 'release' === $action ) {
 				if ( '' !== $known ) {
 					return $no( 'A reversal reference is known, so money moved. Mark it completed once the payout is delivered; it cannot be released.' );
+				}
+				if ( $this->hold_env_mismatch( $hold ) ) {
+					return $no( $this->hold_env_message( $hold ) );
 				}
 				if ( 'request_started' === ( $hold['phase'] ?? '' ) && (int) ( $hold['at'] ?? 0 ) > time() - self::LOCK_STALE_AFTER ) {
 					return $no( 'The request may still be running. Wait a few minutes.' );
@@ -2447,12 +2512,7 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 			return $this->lookup( 'expired', 'no mobile money payment was started for this order' );
 		}
 
-		$this->lookup_pass = true;
-		try {
-			$state = $this->settle( $ctx, false, true );
-		} finally {
-			$this->lookup_pass = false;
-		}
+		$state = $this->settle( $ctx, false, true );
 
 		if ( 'paid' === $state ) {
 			return $this->lookup( 'settled', 'payment found at Shashura and settled' );
@@ -2579,25 +2639,39 @@ class Shasmomo_Payment_Method extends CampTix_Payment_Method {
 		) );
 	}
 
+	/**
+	 * The payment attempts are saved on every ticket of an order, but the number and name in
+	 * them belong to whoever paid: the order's receipt email. Another attendee on the order
+	 * must not receive them.
+	 */
+	private function is_order_payer( $attendee_id, $email ) {
+		$receipt = trim( (string) get_post_meta( $attendee_id, 'tix_receipt_email', true ) );
+		return '' !== $receipt && 0 === strcasecmp( $receipt, trim( (string) $email ) );
+	}
+
 	public function privacy_export( $email, $page = 1 ) {
 		$items = array();
 		$ids   = $this->attendees_by_email( $email, $page );
 		foreach ( $ids as $id ) {
+			$payer    = $this->is_order_payer( $id, $email );
 			$attempts = get_post_meta( $id, '_shashura_attempts', true );
 			foreach ( is_array( $attempts ) ? $attempts : array() as $a ) {
+				$rows = array(
+					array( 'name' => __( 'Reference', 'shashura-mobile-money-for-camptix' ), 'value' => $a['ref'] ),
+					array( 'name' => __( 'Date', 'shashura-mobile-money-for-camptix' ), 'value' => gmdate( 'Y-m-d H:i', (int) $a['created'] ) . ' UTC' ),
+				);
+				if ( $payer ) {
+					$rows[] = array( 'name' => __( 'Mobile number', 'shashura-mobile-money-for-camptix' ), 'value' => ! empty( $a['msisdn'] ) ? $a['msisdn'] : $this->masked( $a ) );
+					$rows[] = array( 'name' => __( 'Registered name', 'shashura-mobile-money-for-camptix' ), 'value' => $a['name'] );
+				}
+				$rows[] = array( 'name' => __( 'Network', 'shashura-mobile-money-for-camptix' ), 'value' => $a['network'] );
+				$rows[] = array( 'name' => __( 'Amount (UGX)', 'shashura-mobile-money-for-camptix' ), 'value' => (string) $a['amount'] );
+				$rows[] = array( 'name' => __( 'Status', 'shashura-mobile-money-for-camptix' ), 'value' => $a['status'] );
 				$items[] = array(
 					'group_id'    => 'shashura-mobile-money-for-camptix',
 					'group_label' => __( 'Mobile Money payments', 'shashura-mobile-money-for-camptix' ),
 					'item_id'     => 'shashura-' . $id . '-' . $a['ref'],
-					'data'        => array(
-						array( 'name' => __( 'Reference', 'shashura-mobile-money-for-camptix' ), 'value' => $a['ref'] ),
-						array( 'name' => __( 'Date', 'shashura-mobile-money-for-camptix' ), 'value' => gmdate( 'Y-m-d H:i', (int) $a['created'] ) . ' UTC' ),
-						array( 'name' => __( 'Mobile number', 'shashura-mobile-money-for-camptix' ), 'value' => ! empty( $a['msisdn'] ) ? $a['msisdn'] : $this->masked( $a ) ),
-						array( 'name' => __( 'Registered name', 'shashura-mobile-money-for-camptix' ), 'value' => $a['name'] ),
-						array( 'name' => __( 'Network', 'shashura-mobile-money-for-camptix' ), 'value' => $a['network'] ),
-						array( 'name' => __( 'Amount (UGX)', 'shashura-mobile-money-for-camptix' ), 'value' => (string) $a['amount'] ),
-						array( 'name' => __( 'Status', 'shashura-mobile-money-for-camptix' ), 'value' => $a['status'] ),
-					),
+					'data'        => $rows,
 				);
 			}
 		}

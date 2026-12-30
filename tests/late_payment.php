@@ -17,10 +17,10 @@ foreach ( array( 'cancel', 'timeout', 'failed' ) as $order_status ) {
 }
 $ctx = fixture(); $m = method();
 $GLOBALS['meta'][1]['tix_timestamp'] = time() - DAY_IN_SECONDS - 1;
-check( 'reconciliation' === invoke( $m, 'settle', $ctx, false, true ), 'expired draft cannot issue tickets before timeout sweep' );
+check( 'paid' === invoke( $m, 'settle', $ctx, false, true ) && ! $GLOBALS['mail'], 'a draft past its release time still holds its seat, so a payment found now is settled' );
 $ctx = fixture(); $m = method();
 unset( $GLOBALS['meta'][1]['tix_timestamp'] );
-check( 'reconciliation' === invoke( $m, 'settle', $ctx, false, true ), 'unknown reservation age fails closed' );
+check( 'paid' === invoke( $m, 'settle', $ctx, false, true ), 'a draft with an unknown reservation age is still a held seat' );
 $ctx = fixture(); $m = method();
 $GLOBALS['during_enquiry'] = function () { $GLOBALS['status'] = 'timeout'; };
 check( 'reconciliation' === invoke( $m, 'settle', $ctx, false, true ) && ! $GLOBALS['camptix']->reports, 'timeout during gateway enquiry is re-read before settlement' );
@@ -35,8 +35,16 @@ $m->unlock( $lock );
 
 $ctx = fixture(); $m = method();
 $GLOBALS['meta'][1]['tix_session_expires_at'] = time() - 1;
-check( 'reconciliation' === invoke( $m, 'settle', $ctx, false, true ), 'CampTix session release time takes precedence over checkout age' );
+check( 'paid' === invoke( $m, 'settle', $ctx, false, true ) && empty( $GLOBALS['meta'][1]['_shashura_attempts'][0]['fulfilment_hold'] ), 'a waiting-page poll after the session release time does not put a permanent hold on a draft' );
 $ctx = fixture(); $m = method();
 $GLOBALS['cache']['shasmomo_ids_' . $ctx['token']] = array( 1, 2 );
 $GLOBALS['statuses'][2] = 'timeout';
 check( 'reconciliation' === invoke( $m, 'settle', $ctx, false, true ), 'one released attendee prevents reissuing the whole multi-ticket order' );
+
+// A hold set while the seats were truly released is not permanent once the order holds them again.
+$ctx = fixture(); $m = method();
+$GLOBALS['status'] = 'timeout';
+check( 'reconciliation' === invoke( $m, 'settle', $ctx, false, true ), 'hold set while the order was timed out' );
+$GLOBALS['status'] = 'draft';
+$state = invoke( $m, 'settle', $ctx, false, true );
+check( 'paid' === $state && empty( $GLOBALS['meta'][1]['_shashura_attempts'][0]['fulfilment_hold'] ), 'a stale hold is lifted and the payment settled once the seats are held' );

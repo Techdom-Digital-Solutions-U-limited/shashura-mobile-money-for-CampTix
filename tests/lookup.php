@@ -71,7 +71,7 @@ $r = $m->reconcile_payment(TOKEN);
 check($r['status'] === 'settled' && settled_count() === 1, 'the sweep settles a paid draft that is past its release time');
 $m = lookup_fixture(); update_post_meta(1, 'tix_timestamp', time() - 3 * DAY_IN_SECONDS);
 $out = invoke($m, 'settle', invoke($m, 'load', TOKEN), false, true);
-check($out === 'reconciliation', 'the webhook path stays strict about a draft past its release time');
+check($out === 'paid' && settled_count() === 1, 'the webhook and waiting-page paths also settle a draft past its release time, so no permanent hold is set');
 
 // 8. Multi-attendee orders settle once, for the whole order.
 $m = lookup_fixture(); $GLOBALS['order_ids'] = [1, 2]; $GLOBALS['statuses'] = [1 => 'draft', 2 => 'draft']; update_post_meta(2, 'tix_payment_token', TOKEN);

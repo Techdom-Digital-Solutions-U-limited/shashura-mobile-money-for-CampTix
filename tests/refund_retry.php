@@ -3,6 +3,8 @@
 require __DIR__.'/bootstrap.php';
 
 const TOK = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+// These flows exercise repeat-safe refunds, so the gateway is one that has shown it honours the key.
+$GLOBALS['gateway_proven'] = true;
 
 function err($code, $http) { return new WP_Error($code, $http); }
 function ok($ref, $payout, $amount = 100) {
@@ -51,6 +53,10 @@ foreach ([['INVALID_AMOUNT', 500], ['INVALID_AMOUNT', 200], ['UNAUTHORIZED', 401
     $m->payment_refund_partial(TOK, 10, false);
     check(Shasmomo_API::$refundCalls === 2 && count(array_unique(Shasmomo_API::$refundKeys)) === 1 && Shasmomo_API::$refundKeys[0] === hold()['op_id'], "{$case[1]} {$case[0]}: one same-key repeat, then blocked while unverified");
 }
+// Without proof that the gateway honours the key, an unclear outcome is never resent by itself.
+fixture(); $m = method(); unset($GLOBALS['options']['shasmomo_idem_proof']); Shasmomo_API::$refundResponse = err('SERVER_ERROR', 500);
+$m->send_refund_request(TOK); $m->send_refund_request(TOK);
+check(Shasmomo_API::$refundCalls === 1 && hold()['outcome'] === 'ambiguous', 'unproven gateway: one request only, the hold stays for a person to reconcile');
 fixture(); $m = method(); Shasmomo_API::$refundResponse = ok('', null, 0);
 check('ambiguous' === $m->send_refund_request(TOK)['outcome'], 'a success body without a reversal reference is unknown, not rejected');
 

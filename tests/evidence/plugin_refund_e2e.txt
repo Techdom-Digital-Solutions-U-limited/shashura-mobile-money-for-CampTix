@@ -1,0 +1,19 @@
+PASS A: refund reversed, payout not confirmed -> held (reversed_unconfirmed)
+PASS A: hold stores ticket, refund ref and operation id
+PASS A: tickets untouched while payout unconfirmed
+PASS A: second refund attempts are blocked without contacting the gateway
+PASS A: webhook for a different refund reference is ignored
+PASS A: FAILED payout confirmation keeps hold and ticket
+PASS A: TS confirmation applies the refund ({"ok":true,"state":"refunded_partial","attendee_ids":[143]})
+PASS A: only the refunded ticket changed (real CampTix accounting)
+PASS A: CampTix recorded refund amount and reference on the ticket
+PASS A: hold released
+PASS A: replayed confirmation has no effect
+PASS B: gateway rejection (INVALID_AMOUNT) releases the hold and keeps the reason
+PASS B: rejected ticket stays active
+PASS B: a corrected refund (other ticket) is accepted afterwards
+PASS C: after a lost answer the same-key repeat recovered the original refund reference
+   gateway refund POSTs so far: 0
+PASS D: "check the gateway" ran: The reversal exists; the customer payout is FAILED. If it failed, retry only the payout in the gateway dashboard.
+PASS D: admin completion applies only the stored ticket
+ALL OK

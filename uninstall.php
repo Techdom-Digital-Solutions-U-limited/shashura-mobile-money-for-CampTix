@@ -23,6 +23,8 @@ function shasmomo_uninstall_site() {
 		update_option( 'camptix_options', $options );
 	}
 
+	delete_option( 'shasmomo_idem_proof' );
+
 	// Order locks and transients (API token, rate limits and other short-lived data).
 	$patterns = array(
 		$wpdb->esc_like( 'shasmomo_lock_' ) . '%',

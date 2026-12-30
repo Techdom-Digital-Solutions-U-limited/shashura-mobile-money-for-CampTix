@@ -4,7 +4,7 @@ Tags: camptix, mobile money, mtn, airtel, uganda
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.6
+Stable tag: 1.0.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -120,6 +120,17 @@ A Shashura merchant account, with an app's Client ID and Client Secret, is requi
 
 == Changelog ==
 
+= 1.0.8 =
+* A paid order can no longer end up with no tickets because of timing. A draft order keeps its seats until CampTix's timeout sweep itself times it out, so a payment found by the waiting page after the reservation time, but before the sweep, is settled instead of being put on a permanent hold that the sweep would never settle. An order already held for that reason is released again once its seats are confirmed held.
+* Refund recovery now checks the environment a refund was sent in. After switching between sandbox and production, a held refund is no longer looked up, resent or released as "nothing moved" against the wrong gateway; switch back to check it, or check the dashboard of the environment it was sent in.
+* The refund recovery box, and the actions behind it (check, mark completed, release), are limited to `manage_sites` on multisite, the same as CampTix's own attendee status changes. A single site has no `manage_sites`, so there it needs `manage_options`. The `shasmomo_recovery_capability` filter changes this.
+* The personal data export now gives the payer's mobile number and registered name only to the payer (the order's receipt email). Other attendees on the order get the payment reference, date, network, amount and status.
+* Refunds are never resent automatically on trust. After a refund, the plugin looks it up by the key it sent; only a gateway that answers with that same refund is treated as honouring repeat-safe keys, per endpoint and environment. Until then an unclear outcome stays held for a person to reconcile, and the hourly re-check only reads status.
+
+= 1.0.7 =
+* Held refunds are now re-checked with query filters enabled, so other plugins that adjust order queries behave consistently.
+* Tested up to WordPress 7.2.
+
 = 1.0.6 =
 * Payment lookup for CampTix's timeout sweep. The plugin now declares `payment-lookup` and implements `reconcile_payment()`: before a draft order times out, CampTix asks Shashura what became of its payment. A payment found complete is settled once, through the same server-side checks as the webhook (paid, exact order total, seats still held), so it no longer times out unrecorded. A prompt still pending keeps the seats while it can be approved. Network or server errors never count as failed payments; the order is kept for the next sweep. Only a payment that definitively failed, or was never started, is released. A wrong-amount payment, or one collected after the seats were lost, is held for reconciliation with an administrator alert. The Shashura attempt reference is recorded on every draft attendee of the order. The legacy timeout hook remains for CampTix versions without payment lookup and never processes an order twice.
 * A refund that Shashura rejects before moving any money (invalid amount, already refunded, unknown transaction, wallet on hold, insufficient balance) no longer blocks the order. The hold is released, the reason is kept for the site administrator, and a corrected refund can be sent. Timeouts, server errors and any unclear answer still keep the hold, so money is never reversed twice.
@@ -157,6 +168,12 @@ A Shashura merchant account, with an app's Client ID and Client Secret, is requi
 * Initial release. MTN and Airtel Mobile Money collection for CampTix via the Shashura API, with number verification, webhook and status-enquiry reconciliation, duplicate-payment detection, and support for both CampTix 2.x and 1.4.x.
 
 == Upgrade Notice ==
+
+= 1.0.8 =
+Fixes a paid order that could be left without tickets, makes refund recovery environment-aware and limited to site managers, limits the personal data export to the payer, and stops automatic refund resends until the gateway has shown it honours repeat-safe keys. Recommended for all sites.
+
+= 1.0.7 =
+Small maintenance update to the held-refund check. Safe for all sites.
 
 = 1.0.6 =
 Orders paid just before CampTix's timeout are now found and settled, and refunds are safer: provably rejected refunds can be retried, refunds are idempotent, and partial refunds are applied to the correct tickets. Deploy the matching Shashura gateway update first. Recommended for all sites that offer refunds.

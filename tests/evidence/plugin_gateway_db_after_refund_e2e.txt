@@ -1,0 +1,8 @@
+tx A (ZZTEST_A_977deb): reversals=2 reversed_sum=2000.00 refunded_amount=2000.00 status=TS
+tx B (ZZTEST_B_4cd9cc): reversals=1 reversed_sum=2000.00 refunded_amount=2000.00 status=TS
+tx C (ZZTEST_C_e25146): reversals=2 reversed_sum=2000.00 refunded_amount=2000.00 status=TS
+tx D (ZZTEST_D_f78e5d): reversals=1 reversed_sum=9800.00 refunded_amount=9800.00 status=REFUNDED
+tx E (ZZTEST_E_b70407): reversals=1 reversed_sum=5000.00 refunded_amount=5000.00 status=TS
+tx G (ZZTEST_G_8e7176): reversals=1 reversed_sum=4000.00 refunded_amount=4000.00 status=TS
+tx H (ZZTEST_H_602ac0): reversals=1 reversed_sum=5000.00 refunded_amount=5000.00 status=TS
+tx I (ZZTEST_I_1d89bb): reversals=0 reversed_sum=0.00 refunded_amount=0.00 status=TS

@@ -19,7 +19,14 @@ function wp_slash($v){return $v;}
 function wp_unslash($v){return $v;}
 function sanitize_text_field($v){return $v;}
 function wp_generate_password($n,$s=false,$e=false){return str_repeat('a',$n);}
-function get_option($k){return $k==='admin_email'?'admin@example.test':'';}
+function get_option($k){if(array_key_exists($k,$GLOBALS['options']??[]))return $GLOBALS['options'][$k];return $k==='admin_email'?'admin@example.test':'';}
+function update_option($k,$v,$autoload=null){$GLOBALS['options'][$k]=$v;return true;}
+function delete_option($k){unset($GLOBALS['options'][$k]);return true;}
+function apply_filters($tag,$v,...$a){return $v;}
+function is_multisite(){return !empty($GLOBALS['multisite']);}
+function current_user_can($cap){return in_array($cap,$GLOBALS['user_caps']??[],true);}
+class WpDied extends Exception {}
+function wp_die($m='',$t='',$a=[]){throw new WpDied($m);}
 function get_bloginfo($k){return 'Mock event';}
 function wp_specialchars_decode($s,$f){return $s;}
 function admin_url($s){return 'https://example.test/wp-admin/'.$s;}
@@ -77,7 +84,7 @@ function fixture($amount=100){
  $GLOBALS['meta']=[1=>['tix_payment_method'=>'shashura','_shashura_attempts'=>[['status'=>'sent','ref'=>'CTXMOCK','tid'=>'mock-tid','amount'=>100,'created'=>time(),'msisdn'=>'256770000000','name'=>'Test Name','network'=>'MTN','env'=>'sandbox']]]];
  $GLOBALS['meta'][1]['tix_timestamp']=time();unset($GLOBALS['during_enquiry'],$GLOBALS['statuses']);
  $GLOBALS['status']='draft';$GLOBALS['mail']=[];$GLOBALS['cache']=[];$GLOBALS['wpdb']->locks=[];$GLOBALS['camptix']->reports=[];$GLOBALS['camptix']->partials=[];$GLOBALS['camptix']->errors=[];$GLOBALS['order_ids']=[1];$_POST=[];Shasmomo_API::$errCode='mock';Shasmomo_API::$errHttp=0;Shasmomo_API::$refundQueue=[];Shasmomo_API::$refundKeys=[];Shasmomo_API::$statusCalls=[];
- Shasmomo_API::$enquiries=0; Shasmomo_API::$refundCalls=0;
+ Shasmomo_API::$enquiries=0; Shasmomo_API::$refundCalls=0; $GLOBALS['options']=empty($GLOBALS['gateway_proven'])?[]:['shasmomo_idem_proof'=>md5('|sandbox')]; $GLOBALS['multisite']=false; $GLOBALS['user_caps']=[];
  Shasmomo_API::$response=['state'=>'paid','raw_state'=>'TS','amount'=>$amount,'external_ref'=>'telco-ref','tid'=>'mock-tid','network_ref'=>'mock-network'];
  return ['token'=>'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','ids'=>[1],'first'=>1,'status'=>'draft','total'=>100,'attempts'=>$GLOBALS['meta'][1]['_shashura_attempts'],'pending'=>[],'lookups'=>0];
 }
